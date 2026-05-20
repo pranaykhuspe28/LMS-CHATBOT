@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EduChat Widget — Live DB</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body { font-family:'Sora',sans-serif; background:#0d0f14; color:#e8eaf0; min-height:100vh; }
+.lms-bar { height:54px; background:#13161e; border-bottom:1px solid rgba(255,255,255,.07); display:flex; align-items:center; padding:0 24px; gap:14px; }
+.lms-logo { width:28px; height:28px; background:#6c63ff; border-radius:7px; display:flex; align-items:center; justify-content:center; font-size:13px; }
+.lms-name { font-size:14px; font-weight:600; }
+.lms-nav { display:flex; gap:2px; margin-left:16px; }
+.lms-nav a { padding:5px 13px; border-radius:7px; font-size:12px; color:#9098b4; text-decoration:none; transition:all .15s; }
+.lms-nav a:hover { color:#e8eaf0; background:rgba(255,255,255,.05); }
+.lms-nav a.on { color:#6c63ff; background:rgba(108,99,255,.1); }
+.lms-body { padding:28px 32px; }
+.lms-hint { background:rgba(108,99,255,.07); border:1px dashed rgba(108,99,255,.25); border-radius:14px; padding:16px 20px; font-size:13px; color:#a78bfa; line-height:1.7; margin-bottom:24px; }
+.lms-hint strong { color:#c4bfff; }
+.lms-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:24px; }
+.lms-card { background:#13161e; border:1px solid rgba(255,255,255,.07); border-radius:13px; padding:18px; }
+.lms-card-lbl { font-size:10px; color:#5a6180; margin-bottom:8px; }
+.lms-card-val { font-size:24px; font-weight:600; }
+.lms-card-ch { font-size:11px; color:#22c55e; margin-top:4px; }
+
+.demo-strip { display:flex; align-items:center; gap:10px; margin-bottom:20px; flex-wrap:wrap; }
+.demo-lbl { font-size:11px; color:#5a6180; }
+.dlbtn { padding:6px 14px; border-radius:99px; border:1px solid rgba(255,255,255,.1); background:transparent; color:#9098b4; font-family:'Sora',sans-serif; font-size:11px; cursor:pointer; transition:all .15s; }
+.dlbtn:hover { border-color:rgba(255,255,255,.2); color:#e8eaf0; }
+.dlbtn.active { background:#6c63ff; border-color:#6c63ff; color:#fff; }
+
+/* API status pill */
+.api-status { display:inline-flex; align-items:center; gap:5px; font-size:10px; padding:3px 10px; border-radius:99px; border:1px solid; }
+.api-ok   { color:#22c55e; border-color:rgba(34,197,94,.3); background:rgba(34,197,94,.07); }
+.api-err  { color:#ef4444; border-color:rgba(239,68,68,.3);  background:rgba(239,68,68,.07); }
+.api-ping { width:6px; height:6px; border-radius:50%; background:currentColor; }
+
+/* FAB */
+#ecFab { position:fixed; bottom:26px; right:26px; z-index:9000; width:58px; height:58px; border-radius:50%; background:linear-gradient(135deg,#6c63ff,#a78bfa); border:none; cursor:pointer; display:flex; align-items:center; justify-content:center; box-shadow:0 6px 22px rgba(108,99,255,.55); transition:transform .2s, box-shadow .2s; }
+#ecFab:hover { transform:scale(1.09); box-shadow:0 8px 30px rgba(108,99,255,.7); }
+#ecFab svg { width:26px; height:26px; }
+#ecBadge { position:absolute; top:1px; right:1px; width:18px; height:18px; border-radius:50%; background:#ef4444; border:2px solid #0d0f14; font-size:9px; font-weight:700; color:#fff; display:none; align-items:center; justify-content:center; }
+#ecBadge.on { display:flex; }
+
+/* CHAT PANEL */
+#ecPanel { position:fixed; bottom:98px; right:26px; z-index:9001; width:400px; height:min(620px,calc(100vh - 120px)); background:#0f1117; border:1px solid rgba(255,255,255,.1); border-radius:22px; box-shadow:0 20px 60px rgba(0,0,0,.75); display:flex; flex-direction:column; overflow:hidden; transform:scale(.86) translateY(22px); opacity:0; pointer-events:none; transition:transform .28s cubic-bezier(.34,1.46,.64,1), opacity .22s; }
+#ecPanel.open { transform:scale(1) translateY(0); opacity:1; pointer-events:all; }
+
+.ech-head { padding:12px 14px; background:#13161e; border-bottom:1px solid rgba(255,255,255,.07); display:flex; align-items:center; gap:10px; flex-shrink:0; }
+.ech-av { width:36px; height:36px; border-radius:50%; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; }
+.av-admin   { background:rgba(108,99,255,.25); color:#a78bfa; }
+.av-mentor  { background:rgba(245,158,11,.25);  color:#f59e0b; }
+.av-student { background:rgba(34,197,94,.25);   color:#22c55e; }
+.av-other   { background:rgba(148,163,184,.15); color:#94a3b8; }
+.ech-info { flex:1; min-width:0; }
+.ech-name { font-size:13px; font-weight:600; color:#e8eaf0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ech-sub  { font-size:10px; color:#5a6180; margin-top:2px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.ech-dot  { width:6px; height:6px; border-radius:50%; background:#22c55e; flex-shrink:0; }
+.ech-rbadge { font-size:9px; padding:2px 6px; border-radius:99px; font-weight:600; text-transform:uppercase; letter-spacing:.4px; }
+.rb-admin   { background:rgba(108,99,255,.2); color:#a78bfa; }
+.rb-mentor  { background:rgba(245,158,11,.2);  color:#f59e0b; }
+.rb-student { background:rgba(34,197,94,.2);   color:#22c55e; }
+.rb-other   { background:rgba(148,163,184,.1); color:#94a3b8; }
+.ech-close { width:28px; height:28px; border-radius:8px; border:none; background:transparent; color:#5a6180; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all .15s; flex-shrink:0; }
+.ech-close:hover { background:rgba(255,255,255,.06); color:#e8eaf0; }
+
+/* DB live pill in header */
+.ech-db { font-size:9px; padding:2px 7px; border-radius:99px; display:flex; align-items:center; gap:4px; }
+.db-live { background:rgba(34,197,94,.1); color:#22c55e; border:1px solid rgba(34,197,94,.25); }
+.db-err  { background:rgba(239,68,68,.1); color:#ef4444; border:1px solid rgba(239,68,68,.25); }
+.db-ping { width:5px; height:5px; border-radius:50%; background:currentColor; animation:pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+.ech-msgs { flex:1; overflow-y:auto; padding:14px 13px 8px; display:flex; flex-direction:column; gap:12px; scroll-behavior:smooth; }
+.ech-msgs::-webkit-scrollbar { width:3px; }
+.ech-msgs::-webkit-scrollbar-thumb { background:#1e2333; border-radius:99px; }
+
+.ecm { display:flex; gap:8px; max-width:93%; animation:ecFade .2s ease; }
+@keyframes ecFade { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:translateY(0)} }
+.ecm.bot  { align-self:flex-start; }
+.ecm.user { align-self:flex-end; flex-direction:row-reverse; }
+.ecm-av { width:28px; height:28px; border-radius:50%; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; }
+.ecm-av.bot     { background:linear-gradient(135deg,#6c63ff,#a78bfa); color:#fff; }
+.ecm-av.admin   { background:rgba(108,99,255,.25); color:#a78bfa; }
+.ecm-av.mentor  { background:rgba(245,158,11,.25);  color:#f59e0b; }
+.ecm-av.student { background:rgba(34,197,94,.25);   color:#22c55e; }
+.ecm-av.other   { background:rgba(148,163,184,.15); color:#94a3b8; }
+.ecm-bub { padding:10px 13px; font-size:13px; line-height:1.7; border:1px solid rgba(255,255,255,.07); color:#e8eaf0; }
+.ecm.bot  .ecm-bub { background:#1a1e2a; border-radius:4px 14px 14px 14px; }
+.ecm.user .ecm-bub { background:#6c63ff; border-color:#6c63ff; color:#fff; border-radius:14px 4px 14px 14px; }
+
+/* data cards */
+.ecd { background:#1e2333; border:1px solid rgba(255,255,255,.09); border-radius:11px; padding:11px; margin-top:8px; }
+.ecd-title { font-size:9px; color:#5a6180; text-transform:uppercase; letter-spacing:.9px; margin-bottom:7px; }
+.ecd-row { display:flex; align-items:center; justify-content:space-between; padding:5px 0; border-bottom:1px solid rgba(255,255,255,.05); }
+.ecd-row:last-child { border-bottom:none; padding-bottom:0; }
+.ecd-k { font-size:12px; color:#c0c5d8; }
+.ecd-v { font-size:12px; font-weight:600; font-family:'JetBrains Mono',monospace; }
+.pass { color:#22c55e; } .fail { color:#ef4444; }
+.ecd-overall { display:flex; justify-content:space-between; align-items:center; margin-top:8px; padding-top:8px; border-top:1px solid rgba(255,255,255,.08); }
+.ecd-ol { font-size:11px; color:#9098b4; font-weight:600; }
+.ecd-ov { font-size:15px; font-weight:600; font-family:'JetBrains Mono',monospace; }
+
+.ece { background:#1e2333; border:1px solid rgba(255,255,255,.09); border-radius:11px; padding:10px 12px; margin-top:7px; }
+.ece-row { display:flex; gap:9px; }
+.ece-dot { width:7px; height:7px; border-radius:50%; background:#6c63ff; flex-shrink:0; margin-top:5px; }
+.ece-title { font-size:12px; font-weight:500; color:#e8eaf0; }
+.ece-meta  { font-size:10px; color:#5a6180; margin-top:2px; }
+.ece-desc  { font-size:11px; color:#9098b4; margin-top:3px; line-height:1.5; }
+
+.eca { background:#1e2333; border-left:3px solid #6c63ff; border-radius:0 11px 11px 0; padding:10px 12px; margin-top:7px; }
+.eca-title { font-size:12px; font-weight:500; color:#e8eaf0; }
+.eca-meta  { font-size:10px; color:#5a6180; margin-top:2px; }
+.eca-body  { font-size:12px; color:#9098b4; margin-top:5px; line-height:1.6; }
+
+.ecpriv { background:rgba(239,68,68,.07); border:1px solid rgba(239,68,68,.18); border-radius:11px; padding:10px 12px; margin-top:7px; display:flex; gap:8px; align-items:flex-start; }
+.ecpriv-t { font-size:12px; color:#fca5a5; line-height:1.6; }
+
+.ec-suggs { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+.ec-sug { padding:5px 11px; border-radius:99px; border:1px solid rgba(255,255,255,.1); background:#1e2333; color:#9098b4; font-family:'Sora',sans-serif; font-size:11px; cursor:pointer; transition:all .15s; }
+.ec-sug:hover { border-color:#6c63ff; color:#a78bfa; background:rgba(108,99,255,.08); }
+
+.ec-typing { display:flex; align-items:center; gap:4px; }
+.ec-typing span { width:5px; height:5px; border-radius:50%; background:#5a6180; animation:ecB 1.2s infinite; }
+.ec-typing span:nth-child(2){animation-delay:.2s} .ec-typing span:nth-child(3){animation-delay:.4s}
+@keyframes ecB { 0%,80%,100%{transform:translateY(0)} 40%{transform:translateY(-5px)} }
+
+.ech-acts { padding:7px 12px; display:flex; gap:6px; flex-shrink:0; border-top:1px solid rgba(255,255,255,.05); }
+.ech-act { padding:5px 12px; border-radius:8px; font-size:11px; font-family:'Sora',sans-serif; border:1px solid rgba(255,255,255,.09); background:#1a1e2a; color:#9098b4; cursor:pointer; transition:all .15s; }
+.ech-act:hover { border-color:rgba(255,255,255,.18); color:#e8eaf0; }
+
+.ech-input-bar { padding:10px 12px; border-top:1px solid rgba(255,255,255,.07); background:#13161e; display:flex; align-items:flex-end; gap:8px; flex-shrink:0; }
+.ech-input-wrap { flex:1; background:#1a1e2a; border:1px solid rgba(255,255,255,.1); border-radius:14px; display:flex; align-items:flex-end; padding:3px 3px 3px 12px; transition:border .15s; }
+.ech-input-wrap:focus-within { border-color:#6c63ff; }
+#ecInput { flex:1; background:transparent; border:none; outline:none; color:#e8eaf0; font-family:'Sora',sans-serif; font-size:13px; line-height:1.5; padding:7px 0; resize:none; max-height:90px; overflow-y:auto; }
+#ecInput::placeholder { color:#5a6180; }
+.ech-send { width:34px; height:34px; border-radius:10px; flex-shrink:0; background:#6c63ff; border:none; color:#fff; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all .15s; margin:0 3px 3px 0; }
+.ech-send:hover { background:#7c73ff; transform:scale(1.05); }
+.ech-send:disabled { opacity:.4; cursor:not-allowed; transform:none; }
+
+/* modals */
+.ecmod-bg { display:none; position:fixed; inset:0; background:rgba(0,0,0,.65); z-index:9999; align-items:center; justify-content:center; }
+.ecmod-bg.open { display:flex; }
+.ecmod { background:#13161e; border:1px solid rgba(255,255,255,.1); border-radius:18px; padding:22px; width:380px; max-height:80vh; overflow-y:auto; }
+.ecmod h3 { font-size:14px; font-weight:600; color:#e8eaf0; margin-bottom:16px; }
+.ecfg { margin-bottom:12px; }
+.ecfg label { display:block; font-size:9px; color:#5a6180; text-transform:uppercase; letter-spacing:.8px; margin-bottom:5px; }
+.ecfg input,.ecfg textarea,.ecfg select { width:100%; background:#1a1e2a; border:1px solid rgba(255,255,255,.1); border-radius:9px; color:#e8eaf0; font-family:'Sora',sans-serif; font-size:13px; padding:9px 11px; outline:none; transition:border .15s; }
+.ecfg input:focus,.ecfg textarea:focus,.ecfg select:focus { border-color:#6c63ff; }
+.ecfg textarea { resize:vertical; min-height:75px; line-height:1.6; }
+.ecfg select option { background:#1a1e2a; }
+.ecmod-btns { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+.ecbtn { padding:8px 16px; border-radius:9px; border:1px solid rgba(255,255,255,.1); background:transparent; color:#9098b4; font-family:'Sora',sans-serif; font-size:13px; cursor:pointer; transition:all .15s; }
+.ecbtn:hover { background:#1a1e2a; }
+.ecbtn.p { background:#6c63ff; border-color:#6c63ff; color:#fff; }
+.ecbtn.p:hover { background:#7c73ff; }
+.ecbtn:disabled { opacity:.5; cursor:not-allowed; }
+</style>
+</head>
+<body>
+
+<!-- MOCK LMS BAR -->
+<div class="lms-bar">
+  <div class="lms-logo">📚</div>
+  <span class="lms-name">EduLMS</span>
+  <nav class="lms-nav">
+    <a href="#" class="on">Dashboard</a>
+    <a href="#">Students</a>
+    <a href="#">Courses</a>
+    <a href="#">Results</a>
+    <a href="#">Calendar</a>
+  </nav>
+</div>
+<div class="lms-body">
+  <div class="lms-hint">
+    💡 <strong>Live Database Mode:</strong> This widget reads &amp; writes to <code style="background:rgba(108,99,255,.2);padding:1px 6px;border-radius:4px;font-family:monospace">lms_permanent.db</code> in real time via <code style="background:rgba(108,99,255,.2);padding:1px 6px;border-radius:4px;font-family:monospace">http://localhost:5000/api</code>. Start the backend with <code style="background:rgba(108,99,255,.2);padding:1px 6px;border-radius:4px;font-family:monospace">python3 server.py</code>, then use the buttons below to simulate logins.
+    <span id="apiStatusPill" class="api-status api-err" style="margin-left:10px"><span class="api-ping"></span>Checking API…</span>
+  </div>
+  <div class="demo-strip">
+    <span class="demo-lbl">Simulate login as →</span>
+    <button class="dlbtn" data-uid="24">Abhishek (Admin)</button>
+    <button class="dlbtn" data-uid="31">Rishi (Teacher)</button>
+    <button class="dlbtn active" data-uid="30">Rashmi (Student)</button>
+    <button class="dlbtn" data-uid="26">Test Student</button>
+    <button class="dlbtn" data-uid="28">New Student</button>
+    <button class="dlbtn" data-uid="9">Test User</button>
+  </div>
+  <div class="lms-grid">
+    <div class="lms-card"><div class="lms-card-lbl">Total Students</div><div class="lms-card-val" id="statStudents">—</div><div class="lms-card-ch" id="statStudentsLabel">loading…</div></div>
+    <div class="lms-card"><div class="lms-card-lbl">Active Courses</div><div class="lms-card-val" id="statCourses">—</div><div class="lms-card-ch" id="statCoursesLabel">loading…</div></div>
+    <div class="lms-card"><div class="lms-card-lbl">Announcements</div><div class="lms-card-val" id="statAnns">—</div><div class="lms-card-ch" id="statAnnsLabel">loading…</div></div>
+    <div class="lms-card"><div class="lms-card-lbl">Calendar Events</div><div class="lms-card-val" id="statEvents">—</div><div class="lms-card-ch" id="statEventsLabel">loading…</div></div>
+  </div>
+</div>
+
+<!-- FAB -->
+<button id="ecFab" aria-label="Open EduChat">
+  <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+  </svg>
+  <span id="ecBadge"></span>
+</button>
+
+<!-- CHAT PANEL -->
+<div id="ecPanel" role="dialog" aria-label="EduChat">
+  <div class="ech-head">
+    <div class="ech-av" id="echAv"></div>
+    <div class="ech-info">
+      <div class="ech-name" id="echName">EduChat</div>
+      <div class="ech-sub">
+        <div class="ech-dot"></div>
+        <span id="echSchool">School Assistant</span>
+        <span class="ech-rbadge" id="echBadge"></span>
+        <span class="ech-db" id="echDbPill">
+          <span class="db-ping"></span>…
+        </span>
+      </div>
+    </div>
+    <button class="ech-close" id="echClose">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+      </svg>
+    </button>
+  </div>
+
+  <div class="ech-msgs" id="echMsgs"></div>
+
+  <div class="ech-acts" id="echActs" style="display:none">
+    <button class="ech-act" id="echEvBtn">📅 Add Event</button>
+    <button class="ech-act" id="echAnBtn">📢 Announce</button>
+  </div>
+
+  <div class="ech-input-bar">
+    <div class="ech-input-wrap">
+      <textarea id="ecInput" rows="1" placeholder="Ask me anything…"></textarea>
+      <button class="ech-send" id="echSend">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ADD EVENT MODAL -->
+<div class="ecmod-bg" id="ecEvMod">
+  <div class="ecmod">
+    <h3>📅 Add Calendar Event</h3>
+    <div class="ecfg"><label>Title</label><input type="text" id="evTitle" placeholder="e.g., Mid-term Exams"></div>
+    <div class="ecfg"><label>Description</label><textarea id="evDesc" placeholder="Details…"></textarea></div>
+    <div class="ecfg"><label>Start Date &amp; Time</label><input type="datetime-local" id="evStart"></div>
+    <div class="ecfg"><label>End Date &amp; Time</label><input type="datetime-local" id="evEnd"></div>
+    <div class="ecfg"><label>Visible to</label>
+      <select id="evFor">
+        <option value="all">Everyone</option>
+        <option value="students">Students only</option>
+        <option value="teachers">Teachers only</option>
+      </select>
+    </div>
+    <div class="ecmod-btns">
+      <button class="ecbtn" onclick="closeMods()">Cancel</button>
+      <button class="ecbtn p" id="evSubmitBtn" onclick="submitEv()">Publish Event</button>
+    </div>
+  </div>
+</div>
+
+<!-- ANNOUNCEMENT MODAL -->
+<div class="ecmod-bg" id="ecAnMod">
+  <div class="ecmod">
+    <h3>📢 Post Announcement</h3>
+    <div class="ecfg"><label>Title</label><input type="text" id="anTitle" placeholder="Announcement title"></div>
+    <div class="ecfg"><label>Message</label><textarea id="anContent" placeholder="Write your message…" style="min-height:100px"></textarea></div>
+    <div class="ecfg"><label>Priority</label>
+      <select id="anPriority">
+        <option value="normal">Normal</option>
+        <option value="high">High</option>
+        <option value="urgent">Urgent</option>
+      </select>
+    </div>
+    <div class="ecfg"><label>Visible to</label>
+      <select id="anFor">
+        <option value="all">Everyone</option>
+        <option value="students">Students only</option>
+        <option value="teachers">Teachers only</option>
+      </select>
+    </div>
+    <div class="ecmod-btns">
+      <button class="ecbtn" onclick="closeMods()">Cancel</button>
+      <button class="ecbtn p" id="anSubmitBtn" onclick="submitAn()">Publish</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+/* ── CONFIG ── */
+const API = 'http://localhost:5000/api';
+
+/* ── STATE ── */
+let CU     = null;   // current user object (from API)
+let isOpen = false;
+let unread = 0;
+let apiOk  = false;
+
+/* ── UTILS ── */
+const $   = id => document.getElementById(id);
+const esc = s  => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const canManage = () => CU && ['admin','mentor'].includes(CU.role);
+const roleClass = r => ['admin','mentor','student'].includes(r) ? r : 'other';
+
+/* ── API FETCH HELPERS ── */
+async function apiFetch(path, opts = {}) {
+  const res = await fetch(API + path, {
+    headers: { 'Content-Type': 'application/json' },
+    ...opts,
+  });
+  if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`);
+  return res.json();
+}
+const apiGet  = path => apiFetch(path);
+const apiPost = (path, body) => apiFetch(path, { method: 'POST', body: JSON.stringify(body) });
+
+/* ── HEALTH CHECK & DASHBOARD STATS ── */
+async function checkHealth() {
+  try {
+    await apiGet('/health');
+    apiOk = true;
+    $('apiStatusPill').className = 'api-status api-ok';
+    $('apiStatusPill').innerHTML = '<span class="api-ping"></span>API connected';
+    setDbPill(true);
+    loadDashboardStats();
+  } catch {
+    apiOk = false;
+    $('apiStatusPill').className = 'api-status api-err';
+    $('apiStatusPill').innerHTML = '<span class="api-ping"></span>API offline — run server.py';
+    setDbPill(false);
+  }
+}
+
+function setDbPill(ok) {
+  const p = $('echDbPill');
+  if (ok) {
+    p.className = 'ech-db db-live';
+    p.innerHTML = '<span class="db-ping"></span>Live DB';
+  } else {
+    p.className = 'ech-db db-err';
+    p.innerHTML = '<span class="db-ping"></span>Offline';
+  }
+}
+
+async function loadDashboardStats() {
+  try {
+    const [users, courses, anns, events] = await Promise.all([
+      apiGet('/users?role=student'),
+      apiGet('/courses'),
+      apiGet('/announcements'),
+      apiGet('/events'),
+    ]);
+    $('statStudents').textContent = users.length;
+    $('statStudentsLabel').textContent = 'across all schools';
+    $('statCourses').textContent = courses.length;
+    $('statCoursesLabel').textContent = 'all schools';
+    $('statAnns').textContent = anns.length;
+    $('statAnnsLabel').textContent = 'total posted';
+    $('statEvents').textContent = events.length;
+    $('statEventsLabel').textContent = 'on calendar';
+  } catch { /* silently ignore */ }
+}
+
+/* ── PANEL TOGGLE ── */
+function toggle() {
+  isOpen = !isOpen;
+  $('ecPanel').classList.toggle('open', isOpen);
+  if (isOpen) clearBadge();
+}
+function closePanel() { isOpen = false; $('ecPanel').classList.remove('open'); }
+function clearBadge() { unread = 0; $('ecBadge').classList.remove('on'); }
+function bumpBadge()  {
+  if (isOpen) return;
+  unread++;
+  const b = $('ecBadge');
+  b.textContent = unread > 9 ? '9+' : unread;
+  b.classList.add('on');
+}
+
+/* ── SET USER ── */
+const EduChat = {
+  async init(userId) {
+    if (!apiOk) {
+      // Fallback minimal user if API is down
+      CU = { id: userId, name: 'User #' + userId, role: 'student', initials: 'U', university_id: null };
+      _applyUser();
+      return;
+    }
+    try {
+      CU = await apiGet(`/user/${userId}`);
+      _applyUser();
+    } catch(e) {
+      addBot(`⚠️ Could not load user #${userId}: ${e.message}`);
+    }
+  }
+};
+
+function _applyUser() {
+  if (!CU) return;
+  const rc = roleClass(CU.role);
+  const av = $('echAv');
+  av.textContent = CU.initials || CU.name.charAt(0).toUpperCase();
+  av.className   = `ech-av av-${rc}`;
+  $('echName').textContent = CU.name;
+
+  // Fetch school name
+  if (CU.university_id && apiOk) {
+    apiGet('/universities').then(unis => {
+      const s = unis.find(u => u.id === CU.university_id);
+      $('echSchool').textContent = s ? s.name : `School #${CU.university_id}`;
+    }).catch(() => {});
+  } else {
+    $('echSchool').textContent = 'School Assistant';
+  }
+
+  const badge = $('echBadge');
+  const label = CU.role === 'mentor' ? 'Teacher' : CU.role.charAt(0).toUpperCase() + CU.role.slice(1);
+  badge.textContent = label;
+  badge.className   = `ech-rbadge rb-${rc}`;
+  $('echActs').style.display = canManage() ? 'flex' : 'none';
+  $('echMsgs').innerHTML = '';
+  addBot(welcome());
+}
+
+/* ── MESSAGES ── */
+function addBot(html) {
+  const el = document.createElement('div');
+  el.className = 'ecm bot';
+  el.innerHTML = `<div class="ecm-av bot">EC</div><div class="ecm-bub">${html}</div>`;
+  $('echMsgs').appendChild(el);
+  scroll(); bumpBadge();
+}
+function addUser(txt) {
+  const rc = CU ? roleClass(CU.role) : 'student';
+  const el = document.createElement('div');
+  el.className = 'ecm user';
+  el.innerHTML = `<div class="ecm-av ${rc}">${CU ? (CU.initials || CU.name.charAt(0)) : '?'}</div><div class="ecm-bub">${esc(txt)}</div>`;
+  $('echMsgs').appendChild(el);
+  scroll();
+}
+function showTyping() {
+  const el = document.createElement('div');
+  el.className = 'ecm bot'; el.id = 'ecTyping';
+  el.innerHTML = `<div class="ecm-av bot">EC</div><div class="ecm-bub"><div class="ec-typing"><span></span><span></span><span></span></div></div>`;
+  $('echMsgs').appendChild(el); scroll();
+}
+function removeTyping() { const t = $('ecTyping'); if (t) t.remove(); }
+function scroll() { const m = $('echMsgs'); m.scrollTop = m.scrollHeight; }
+
+/* ── WELCOME ── */
+function welcome() {
+  const greets = {
+    admin:   `Welcome back, <strong>${esc(CU.name)}</strong>! 👋 You have full <strong>Admin access</strong>. Ask me anything — student results, attendance, events, or announcements.`,
+    mentor:  `Hello, <strong>${esc(CU.name)}</strong>! 👋 You're a <strong>Teacher</strong>. You can view your students, post announcements, add events, and check results.`,
+    student: `Hi, <strong>${esc(CU.name)}</strong>! 👋 Ask me about your marks, attendance, upcoming events, or announcements. Your data is <strong>private and secure</strong> 🔒`,
+  };
+  const tips = {
+    admin:   ['show all results','all students','upcoming events','announcements','all courses'],
+    mentor:  ['my students','upcoming events','announcements','add event','all courses'],
+    student: ['my marks','my attendance','upcoming events','latest announcements','my profile'],
+  };
+  const role = CU.role;
+  const btns = (tips[role] || tips.student).map(t => `<button class="ec-sug" onclick="qs('${t}')">${t}</button>`).join('');
+  if (!apiOk) return `⚠️ API is offline. Start <code>server.py</code> to connect to the live database.<div class="ec-suggs">${btns}</div>`;
+  return `<div>${greets[role] || `Hello, ${esc(CU.name)}!`}</div><div class="ec-suggs">${btns}</div>`;
+}
+
+/* ── SEND ── */
+async function send() {
+  const inp = $('ecInput'), txt = inp.value.trim();
+  if (!txt) return;
+  if (!CU) { addBot('Please log in first.'); return; }
+  inp.value = ''; inp.style.height = 'auto';
+  $('echSend').disabled = true;
+  addUser(txt); showTyping();
+  try {
+    const html = await query(txt.toLowerCase());
+    removeTyping();
+    addBot(html);
+  } catch(e) {
+    removeTyping();
+    addBot(`⚠️ Error: ${esc(e.message)}. Is the API server running?`);
+  }
+  $('echSend').disabled = false;
+}
+function qs(t) { $('ecInput').value = t; send(); }
+
+/* ── QUERY ENGINE (async, calls real API) ── */
+async function query(q) {
+  if (!apiOk) return `⚠️ API is offline. Run <code>python3 server.py</code> to connect to the database.`;
+
+  const role = CU.role, uid = CU.id, uni = CU.university_id;
+
+  // greeting
+  if (/^(hi|hey|hello|help)/.test(q)) return welcome();
+
+  // marks / results
+  if (/mark|result|grade|score|performance/.test(q)) {
+    if (role === 'student') {
+      const data = await apiGet(`/results?studentId=${uid}`);
+      if (!data.length) return `You don't have any results recorded yet, <strong>${esc(CU.name)}</strong>. Check back after exams! 📚`;
+      return `Here are <strong>your results</strong> (${data.length} term${data.length>1?'s':''}) from the database:` + data.map(r => rCard(r)).join('');
+    }
+    if (canManage()) {
+      // Check if asking about a specific student by name
+      const allUsers = await apiGet(`/users?universityId=${uni}&role=student`);
+      const named = allUsers.find(u => {
+        const words = q.split(' ').filter(w => w.length > 2);
+        return words.some(w => u.name.toLowerCase().includes(w));
+      });
+      if (named) {
+        const res = await apiGet(`/results?studentId=${named.id}`);
+        return res.length
+          ? `Results for <strong>${esc(named.name)}</strong> (${res.length} term${res.length>1?'s':''}):`
+            + res.map(r => rCard(r)).join('')
+          : `No results on file for <strong>${esc(named.name)}</strong> yet.`;
+      }
+      const all = await apiGet(uni ? `/results?universityId=${uni}` : '/results');
+      if (!all.length) return `No results found in the database yet.`;
+      const allU = await apiGet('/users?role=student');
+      const uMap = {};
+      allU.forEach(u => uMap[u.id] = u.name);
+      return `<div>📊 All results from DB (${all.length} records):</div>` +
+        all.map(r => rCard(r, uMap[r.studentId] || `Student #${r.studentId}`)).join('');
+    }
+    return priv("You don't have access to result data.");
+  }
+
+  // attendance
+  if (/attendance|present|absent/.test(q)) {
+    if (role === 'student') {
+      const data = await apiGet(`/attendance?studentId=${uid}`);
+      if (!data.length) return `No attendance records found for you yet in the database.`;
+      const p   = data.filter(a => a.status === 'present').length;
+      const pct = ((p / data.length) * 100).toFixed(1);
+      return `<div>📊 <strong>Your attendance</strong> (live from DB):</div><div class="ecd">
+        <div class="ecd-row"><span class="ecd-k">Total days recorded</span><span class="ecd-v">${data.length}</span></div>
+        <div class="ecd-row"><span class="ecd-k" style="color:#22c55e">Present</span><span class="ecd-v pass">${p}</span></div>
+        <div class="ecd-row"><span class="ecd-k" style="color:#ef4444">Absent</span><span class="ecd-v fail">${data.length - p}</span></div>
+        <div style="background:#0f1117;border-radius:99px;height:5px;margin-top:10px;overflow:hidden">
+          <div style="width:${pct}%;background:#22c55e;height:100%;border-radius:99px"></div>
+        </div>
+        <div style="text-align:right;font-size:11px;color:#9098b4;margin-top:5px">${pct}% attendance rate</div>
+      </div>`;
+    }
+    if (canManage()) {
+      const data = await apiGet(uni ? `/attendance?universityId=${uni}` : '/attendance');
+      if (!data.length) return `No attendance records found in the database.`;
+      // Group by student
+      const byStudent = {};
+      data.forEach(a => {
+        if (!byStudent[a.studentId]) byStudent[a.studentId] = { name: a.studentName || `Student #${a.studentId}`, records: [] };
+        byStudent[a.studentId].records.push(a);
+      });
+      let html = `<div>📊 Attendance summary (live DB — ${data.length} records):</div><div class="ecd">`;
+      Object.values(byStudent).forEach(({ name, records }) => {
+        const p   = records.filter(r => r.status === 'present').length;
+        const pct = Math.round(p / records.length * 100);
+        html += `<div class="ecd-row"><span class="ecd-k">${esc(name)}</span><span class="ecd-v ${pct >= 75 ? 'pass' : 'fail'}">${pct}% (${p}/${records.length})</span></div>`;
+      });
+      return html + `</div>`;
+    }
+    return priv("You don't have access to attendance records.");
+  }
+
+  // events / calendar
+  if (/event|exam|schedule|calendar|upcoming|holiday/.test(q)) {
+    const data = await apiGet('/events');
+    const vis = data.filter(e =>
+      canManage() || !e.publishFor || e.publishFor === 'all' || e.publishFor === 'students'
+    );
+    if (!vis.length) return `No upcoming events in the database. 📅`;
+    let html = `<div>📅 <strong>Calendar events</strong> from DB (${vis.length}):</div>`;
+    vis.forEach(e => { html += eCard(e); });
+    if (canManage()) html += `<div class="ec-suggs"><button class="ec-sug" onclick="openEv()">+ Add new event</button></div>`;
+    return html;
+  }
+
+  // announcements
+  if (/announcement|notice|update|news/.test(q)) {
+    const data = await apiGet(uni ? `/announcements?universityId=${uni}` : '/announcements');
+    const vis = data.filter(a =>
+      canManage() || a.publishFor === 'all' || a.publishFor === 'students'
+    );
+    if (!vis.length) return `No announcements in the database yet.`;
+    const pc = { normal:'#6c63ff', high:'#f59e0b', urgent:'#ef4444' };
+    let html = `<div>📢 <strong>Announcements</strong> from DB (${vis.length}):</div>`;
+    vis.forEach(a => {
+      const date = a.createdAt ? a.createdAt.split(' ')[0] : '';
+      html += `<div class="eca" style="border-left-color:${pc[a.priority]||'#6c63ff'}">
+        <div class="aca-title" style="font-size:12px;font-weight:500;color:#e8eaf0">${esc(a.title)}</div>
+        <div class="aca-meta" style="font-size:10px;color:#5a6180;margin-top:2px">By ${a.createdByRole} · ${date} · For: ${a.publishFor||'all'}${a.priority && a.priority !== 'normal' ? ' · 🔴 ' + a.priority : ''}</div>
+        <div class="aca-body" style="font-size:12px;color:#9098b4;margin-top:5px;line-height:1.6">${esc(a.content)}</div>
+      </div>`;
+    });
+    if (canManage()) html += `<div class="ec-suggs"><button class="ec-sug" onclick="openAn()">+ Post announcement</button></div>`;
+    return html;
+  }
+
+  // courses
+  if (/course|subject|class/.test(q)) {
+    const data = await apiGet(uni ? `/courses?universityId=${uni}` : '/courses');
+    if (!data.length) return `No courses found in the database for your school.`;
+    let html = `<div>📚 <strong>Courses</strong> from DB (${data.length}):</div>`;
+    data.forEach(c => {
+      html += `<div class="ece"><div class="ece-row"><div class="ece-dot" style="background:#14b8a6"></div>
+        <div><div class="ece-title">${esc(c.title)}</div>
+        <div class="ece-meta">${esc(c.category || 'General')} · Teacher: ${c.mentorName ? esc(c.mentorName) : 'Unassigned'}</div></div></div></div>`;
+    });
+    return html;
+  }
+
+  // students list
+  if (/all student|student list|my student|show student/.test(q)) {
+    if (role === 'student') return priv("Student lists are only available to teachers and admins. 🔒");
+    const data = await apiGet(uni ? `/users?universityId=${uni}&role=student` : '/users?role=student');
+    if (!data.length) return `No students registered in the database yet.`;
+    let html = `<div>👨‍🎓 <strong>Students</strong> from DB (${data.length}):</div><div class="ecd">`;
+    data.forEach(s => {
+      html += `<div class="ecd-row"><span class="ecd-k">${esc(s.name)}</span><span style="font-size:10px;color:#5a6180">${esc(s.email)}</span></div>`;
+    });
+    return html + `</div>`;
+  }
+
+  // profile
+  if (/profile|my info|who am i/.test(q)) {
+    const unis = await apiGet('/universities');
+    const school = unis.find(s => s.id === uni);
+    return `<div>👤 <strong>Your Profile</strong> (from DB)</div><div class="ecd">
+      <div class="ecd-row"><span class="ecd-k">Name</span><span style="font-size:13px;color:#e8eaf0">${esc(CU.name)}</span></div>
+      <div class="ecd-row"><span class="ecd-k">Email</span><span style="font-size:11px;color:#9098b4">${esc(CU.email)}</span></div>
+      <div class="ecd-row"><span class="ecd-k">Role</span><span class="ech-rbadge rb-${roleClass(CU.role)}">${CU.role === 'mentor' ? 'Teacher' : CU.role}</span></div>
+      <div class="ecd-row"><span class="ecd-k">School</span><span style="font-size:11px;color:#9098b4">${school ? esc(school.name) : `School #${uni}`}</span></div>
+      <div class="ecd-row"><span class="ecd-k">User ID</span><span class="ecd-v" style="color:#6c63ff">#${CU.id}</span></div>
+    </div>`;
+  }
+
+  // live classes
+  if (/live class|online class|meeting|zoom/.test(q)) {
+    const data = await apiGet('/live-classes');
+    if (!data.length) return `No live classes found in the database.`;
+    let html = `<div>🎥 <strong>Live classes</strong> from DB (${data.length}):</div>`;
+    data.forEach(lc => {
+      const sched = lc.scheduledStartTime ? lc.scheduledStartTime.split('T')[0] : '—';
+      html += `<div class="ece"><div class="ece-row"><div class="ece-dot" style="background:#a78bfa"></div>
+        <div><div class="ece-title">${esc(lc.title)}</div>
+        <div class="ece-meta">📆 ${sched} · Instructor: ${lc.instructorName ? esc(lc.instructorName) : '—'} · Status: ${lc.status || 'scheduled'}</div>
+        ${lc.description ? `<div class="ece-desc">${esc(lc.description)}</div>` : ''}
+        </div></div></div>`;
+    });
+    return html;
+  }
+
+  // add event/announcement via chat
+  if (/add event|create event|new event|schedule event|add exam/.test(q) && canManage()) {
+    openEv();
+    return `I've opened the <strong>Add Event</strong> form. Fill in the details and it will be saved directly to the database.`;
+  }
+  if (/post ann|add ann|send notice|create ann|new announce/.test(q) && canManage()) {
+    openAn();
+    return `Opening the <strong>Post Announcement</strong> form. It will be saved to the database instantly.`;
+  }
+
+  // privacy
+  if (/password|other student|all data/.test(q)) return priv("This is restricted. EduChat enforces role-based privacy. 🔒");
+
+  // fallback
+  const tips = {
+    admin:   ['show all results','all students','upcoming events','announcements','all courses'],
+    mentor:  ['my students','upcoming events','announcements','all courses','live classes'],
+    student: ['my marks','my attendance','upcoming events','announcements','my profile'],
+  };
+  const btns = (tips[role] || tips.student).map(t => `<button class="ec-sug" onclick="qs('${t}')">${t}</button>`).join('');
+  return `I didn't quite get that. Try one of these:<div class="ec-suggs">${btns}</div>`;
+}
+
+/* ── CARD RENDERERS ── */
+function rCard(r, studentName) {
+  const col = r.overallStatus === 'PASS' ? '#22c55e' : '#ef4444';
+  const subjs = Array.isArray(r.subjects) ? r.subjects : [];
+  const hdr = studentName ? `<div style="font-size:10px;color:#a78bfa;margin-bottom:5px">👤 ${esc(studentName)}</div>` : '';
+  const pct  = r.overallPercentage != null ? parseFloat(r.overallPercentage).toFixed(1) : '—';
+  return `<div class="ecd">${hdr}
+    <div class="ecd-title">${esc(r.term)}</div>
+    ${subjs.map(s => `<div class="ecd-row"><span class="ecd-k">${esc(s.name)}</span><span class="ecd-v ${s.status==='PASS'?'pass':'fail'}">${s.marks}/${s.total} — ${s.status}</span></div>`).join('')}
+    <div class="ecd-overall"><span class="ecd-ol">Overall</span><span class="ecd-ov" style="color:${col}">${pct}% — ${r.overallStatus||'—'}</span></div>
+    ${r.comments ? `<div style="font-size:10px;color:#5a6180;margin-top:6px">💬 ${esc(r.comments)}</div>` : ''}
+  </div>`;
+}
+function eCard(e) {
+  const start = (e.startDate || '').replace('T',' ').split('.')[0].split(' ')[0];
+  const end   = (e.endDate   || '').replace('T',' ').split('.')[0].split(' ')[0];
+  const pf    = e.publishFor || 'all';
+  return `<div class="ece"><div class="ece-row"><div class="ece-dot"></div>
+    <div><div class="ece-title">${esc(e.title)}</div>
+    <div class="ece-meta">📆 ${start}${end && end !== start ? ' → ' + end : ''} · ${pf}</div>
+    ${e.description ? `<div class="ece-desc">${esc(e.description)}</div>` : ''}
+    </div></div></div>`;
+}
+function priv(msg) {
+  return `<div class="ecpriv"><span style="font-size:15px;flex-shrink:0">🔒</span><div class="ecpriv-t">${msg}</div></div>`;
+}
+
+/* ── MODALS ── */
+function openEv()    { $('ecEvMod').classList.add('open'); }
+function openAn()    { $('ecAnMod').classList.add('open'); }
+function closeMods() { document.querySelectorAll('.ecmod-bg').forEach(m => m.classList.remove('open')); }
+
+async function submitEv() {
+  const title = $('evTitle').value.trim();
+  const desc  = $('evDesc').value.trim();
+  const start = $('evStart').value;
+  const end   = $('evEnd').value || start;
+  const pub   = $('evFor').value;
+  if (!title || !start) { alert('Please fill in a title and start date.'); return; }
+
+  const btn = $('evSubmitBtn');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    const saved = await apiPost('/events', {
+      title, description: desc,
+      startDate: start, endDate: end,
+      publishFor: pub,
+      createdByUser: CU.id,
+      createdByRole: CU.role,
+    });
+    closeMods();
+    ['evTitle','evDesc','evStart','evEnd'].forEach(id => $(id).value = '');
+    addBot(`✅ Event <strong>"${esc(saved.title)}"</strong> saved to the database! (ID #${saved.id})${eCard(saved)}
+      <div style="font-size:11px;color:#5a6180;margin-top:7px">Anyone with access will see this when they ask about upcoming events.</div>`);
+    loadDashboardStats();
+  } catch(e) {
+    alert('Failed to save event: ' + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Publish Event';
+  }
+}
+
+async function submitAn() {
+  const title   = $('anTitle').value.trim();
+  const content = $('anContent').value.trim();
+  const priority = $('anPriority').value;
+  const pub     = $('anFor').value;
+  if (!title || !content) { alert('Please fill in title and message.'); return; }
+
+  const btn = $('anSubmitBtn');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    const saved = await apiPost('/announcements', {
+      title, content, priority,
+      publishFor: pub,
+      universityId: CU.university_id,
+      createdByUser: CU.id,
+      createdByRole: CU.role,
+    });
+    closeMods();
+    ['anTitle','anContent'].forEach(id => $(id).value = '');
+    const pc = { normal:'#6c63ff', high:'#f59e0b', urgent:'#ef4444' };
+    addBot(`✅ Announcement saved to the database! (ID #${saved.id})
+      <div class="eca" style="border-left-color:${pc[priority]||'#6c63ff'}">
+        <div class="aca-title" style="font-size:12px;font-weight:500;color:#e8eaf0">${esc(title)}</div>
+        <div class="aca-meta" style="font-size:10px;color:#5a6180;margin-top:2px">For: ${pub} · Priority: ${priority}</div>
+        <div class="aca-body" style="font-size:12px;color:#9098b4;margin-top:5px;line-height:1.6">${esc(content)}</div>
+      </div>`);
+    loadDashboardStats();
+  } catch(e) {
+    alert('Failed to save announcement: ' + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Publish';
+  }
+}
+
+/* ── WIRE UP ── */
+$('ecFab').addEventListener('click', toggle);
+$('echClose').addEventListener('click', closePanel);
+$('echSend').addEventListener('click', send);
+$('echEvBtn').addEventListener('click', openEv);
+$('echAnBtn').addEventListener('click', openAn);
+$('ecInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+});
+$('ecInput').addEventListener('input', function() {
+  this.style.height = 'auto';
+  this.style.height = Math.min(this.scrollHeight, 90) + 'px';
+});
+document.querySelectorAll('.ecmod-bg').forEach(bg =>
+  bg.addEventListener('click', e => { if (e.target === bg) closeMods(); })
+);
+
+// demo login buttons
+document.querySelector('.demo-strip').addEventListener('click', async e => {
+  const btn = e.target.closest('.dlbtn');
+  if (!btn) return;
+  document.querySelectorAll('.dlbtn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  await EduChat.init(+btn.dataset.uid);
+  if (!isOpen) { isOpen = true; $('ecPanel').classList.add('open'); clearBadge(); }
+});
+
+/* ── INIT ── */
+(async () => {
+  await checkHealth();
+  await EduChat.init(30); // default: Rashmi (student)
+  // Recheck health every 30s
+  setInterval(checkHealth, 30000);
+})();
+</script>
+</body>
+</html>
